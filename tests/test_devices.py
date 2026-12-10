@@ -36,3 +36,10 @@ def test_xpu_request_rng_is_local_and_repeatable():
         return torch.multinomial(probability, 32, replacement=True, generator=rng)
     assert torch.equal(draw(), draw())
     assert torch.equal(before, torch.xpu.get_rng_state())
+
+
+def test_auto_device_falls_back_when_xpu_backend_is_absent(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    monkeypatch.delattr(torch, "xpu", raising=False)
+    assert devices.resolve_device("auto") == torch.device("cpu")
