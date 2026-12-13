@@ -84,6 +84,7 @@
 - **⚡ YuE2-Turbo.** [NOIZ's inference and serving toolkit →](https://github.com/NoizAI/YuE2-Turbo) accelerates YuE2 and supports concurrent requests.
 - **🎛️ ComfyUI.** YuE2 has native nodes and an [official text-to-music workflow →](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/audio_yue2_text2music.json).
 - **🎬 Maestro.** [Maestro →](https://github.com/Blizaine/Maestro) includes YuE2 for local song generation, composition planning, and covers. [Creator's post →](https://x.com/blizaine/status/2101852048538968458)
+- **🍎 Phosphene (光幻 Phosphene).** [Phosphene →](https://github.com/mrbizarro/Phosphene) runs YuE2 and SheetSage2 natively via Apple MLX in a free, open-source (MIT) macOS studio (from 16 GB unified memory) for offline song generation, covers, style LoRAs, lead-sheet transcription, and lip-synced music videos. [Website / 中文 →](https://phosphene.video/zh/)
 
 ## Hear what you can make
 
