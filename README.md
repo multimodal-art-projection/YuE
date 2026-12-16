@@ -341,7 +341,7 @@ For the original **[MERT](https://arxiv.org/abs/2306.00107)** and **[YuE](https:
 }
 ```
 
-Community-maintained tools and integrations: [awesome-YuE](https://github.com/RevolutionLA/awesome-YuE).
+Community-maintained tools and integrations: [awesome-YuE](https://github.com/RevolutionLA-Bot/awesome-YuE) (GitCode mirror: [LLLAAAAA/awesome-YuE](https://gitcode.com/LLLAAAAA/awesome-YuE)).
 
 ## Contact
 
