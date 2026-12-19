@@ -51,6 +51,12 @@ def sdpa(query, key, value, *, attn_mask=None, is_causal=False):
     )
 
 
+def _padding_positions(attention_mask, cache_position):
+    positions = attention_mask.long().cumsum(-1) - 1
+    positions.masked_fill_(attention_mask == 0, 0)
+    return positions.index_select(1, cache_position.to(positions.device))
+
+
 def _causal_mask(attention_mask, cache_position, key_length, batch_size):
     """Physical cache slots are causal; RoPE positions may exclude padding."""
     device = cache_position.device
@@ -574,9 +580,7 @@ class YuE2ForCausalLM(YuE2PreTrainedModel, GenerationMixin):
             raise ValueError("cache_position must identify each current token's physical cache slot")
         if position_ids is None:
             if attention_mask is not None and attention_mask.ndim == 2:
-                position_ids = attention_mask.long().cumsum(-1) - 1
-                position_ids.masked_fill_(attention_mask == 0, 0)
-                position_ids = position_ids[:, -seq_len:].to(device)
+                position_ids = _padding_positions(attention_mask, cache_position).to(device)
             else:
                 position_ids = cache_position[None]
         else:
@@ -639,9 +643,8 @@ class YuE2ForCausalLM(YuE2PreTrainedModel, GenerationMixin):
         else:
             current_ids, current_embeds = input_ids[:, -count:].contiguous(), None
         if position_ids is None and attention_mask is not None and attention_mask.ndim == 2:
-            position_ids = attention_mask.long().cumsum(-1) - 1
-            position_ids.masked_fill_(attention_mask == 0, 0)
-        if position_ids is not None:
+            position_ids = _padding_positions(attention_mask, cache_position)
+        elif position_ids is not None:
             position_ids = position_ids[:, -count:].contiguous()
         return {
             "input_ids": current_ids, "inputs_embeds": current_embeds,
