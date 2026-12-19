@@ -81,6 +81,22 @@ def test_left_padding_and_decode(model, kind):
         torch.testing.assert_close(actual[i:i+1], model(unpadded, use_cache=False).logits[:, -1:], atol=2e-6, rtol=2e-5)
 
 
+@pytest.mark.parametrize("prepare", [False, True])
+@torch.inference_mode()
+def test_full_capacity_padding_mask_uses_current_slots(model, prepare):
+    ids = torch.tensor([[0, 3, 5, 11], [8, 7, 4, 12]])
+    cache = make_cache(model, "hf_static", batch=2, capacity=8)
+    for start, end in [(0, 3), (3, 4)]:
+        mask = F.pad(ids[:, :end].ne(0), (0, 8 - end))
+        args = dict(attention_mask=mask, cache_position=torch.arange(start, end), past_key_values=cache)
+        if prepare:
+            actual = model(**model.prepare_inputs_for_generation(ids[:, :end], **args)).logits
+        else:
+            actual = model(ids[:, start:end], **args).logits
+        expected = model(ids[:, :end], attention_mask=mask[:, :end], use_cache=False).logits
+        torch.testing.assert_close(actual[:, -1], expected[:, -1], atol=2e-6, rtol=2e-5)
+
+
 @pytest.mark.parametrize("cache_implementation", ["dynamic", "static"])
 @torch.inference_mode()
 def test_hf_generate_padding_and_embeddings(model, cache_implementation):
