@@ -9,3 +9,34 @@ After the pilots, launch.sh starts the single writer in tmux on the assigned mac
 Status and GPU samples are published on the node. follow_phase2a.py mirrors the latest state and actionable events to intern for the outer watcher. It exits at terminal state or its 24-hour deadline. Re-signing is only needed for outstanding parts if the transfer is protracted.
 
 Rows contain prompt and abc for the training pair. Duration is derived from the parsed quarter-note count and actual ABC tempo. Budgets aggregate repeated sections. A counter records bars completed at section entry. Source times are used directly for LRC placement in half-open structure intervals. Lines outside all intervals are retained without an invented label and counted. Missing genre tags are omitted. Training dropout removes both prompt and score annotations. Metadata remains available for audit. Co-singers form connected groups across the corpus. Unknown singer IDs stay together in training. Each synthetic language, scene and song-form template belongs to one split. DONE.json includes the observed yield and any missing duration buckets.
+
+## Phase 2B training on real QQ songs
+
+Use the assigned YuE2 environment with the repository's `src` on `PYTHONPATH`.
+The scripts default to the experiment directories under `/workspace/yue2-exp`.
+`build_qq_dataset.py` reads only valid Phase 2A records in `data_prep/qq`.
+It stratifies by the integer `target_s` sent in the prompt. The seed is 20261224.
+Validation and test contain whole singer components. All 390 replay rows come
+from the 120–300 second training buckets. `tokenize_qq.py` caches the two
+validation views and balanced training rows. Test is never tokenized.
+
+`launch_plan.sh` expects the UUID-bound `watch_plan.py` monitor running in
+`yue2_plan_monitor` in the run directory. It waits for preparation protection
+to stop and starts the single training writer in `yue2_train`. The launcher
+refuses existing outputs. Preserve them on recovery.
+
+The trainer uses PyTorch 2.10 variable-length FlashAttention. Each song starts
+at position zero. Shifted labels include ABC_START through ABC_END, so the
+ABC_START input predicts the first score token. All gradients in an update
+use the same active-token denominator. The benchmark measures one cold and
+ten warm packed forward/backward calls per mode, resets RNG, and makes no
+optimizer updates. Only training decoder blocks use the winning mode.
+Validation uses the same eager path as the parity check.
+
+`runs/plan_lora_qq2610_v1/results.json` holds current results. Training throughput
+excludes validation and startup. Epoch wall time includes validation and
+adapter publication. Both adapter links in `checkpoints/plan_lora_qq2610_v1`
+are published only after checking all 392 tensor names, shapes and file size.
+The intern-side `follow_plan.py` mirrors progress and TensorBoard, emits
+events in `phase2b_train_event.json`, and refreshes the matching pending
+receipt on terminal status.
