@@ -196,8 +196,28 @@ def stage_a(tok, prompts, status):
     return a
 
 
-def stage_b(tok, prompts, a, status):
+def stage_b(tok, prompts, a, status, resume=False):
     best = a["best_inference_epoch"]
+    if resume and B_FILE.exists():
+        b = json.loads(B_FILE.read_text())
+        rows = b["tiers"]
+        rows.setdefault("T3", [])
+        if (b.get("best_inference_epoch") == best
+                and len(rows.get("T0", [])) == len(prompts)
+                and len(rows.get("T1", [])) == len(prompts)
+                and len(rows.get("T2", [])) == len(prompts)):
+            for tier in ("T0", "T1", "T2"):
+                b["summary"][tier] = splits(rows[tier])
+            rows["T3"] = []
+            status.begin("B", "T3", len(prompts))
+            for p, r in zip(prompts, rows["T2"], strict=True):
+                rows["T3"].append({**fields(p), **dp.polish(r, p["target_s"])})
+            b["summary"]["T3"] = splits(rows["T3"])
+            best_tier = select({k: b["summary"][k] for k in ("T1", "T2", "T3")}, tiers=True)
+            b["best_controlled_tier"] = best_tier
+            write(B_FILE, b)
+            status.done(best_controlled_tier=best_tier, resumed_stage_b=True)
+            return b
     rows = dict(T0=[], T1=a["epochs"][best], T2=[], T3=[])
     b = dict(tiers=rows, summary={"T1": a["summary"][best]}, best_inference_epoch=best)
     for tier in ("T0", "T2"):
@@ -213,7 +233,7 @@ def stage_b(tok, prompts, a, status):
         write(B_FILE, b)
     status.begin("B", "T3", len(prompts))
     for p, r in zip(prompts, rows["T2"], strict=True):
-        rows["T3"].append(dict(**fields(p), **dp.polish(r, p["target_s"])))
+        rows["T3"].append({**fields(p), **dp.polish(r, p["target_s"])})
     b["summary"]["T3"] = splits(rows["T3"])
     best_tier = select({k: b["summary"][k] for k in ("T1", "T2", "T3")}, tiers=True)
     b["best_controlled_tier"] = best_tier
@@ -381,7 +401,7 @@ def stage_c(prompts, b, status):
     return c
 
 
-def run(status):
+def run(status, resume=False):
     import torch
     from yue2.tokenization_yue2 import YuE2TextTokenizer
 
@@ -394,8 +414,19 @@ def run(status):
     tok = YuE2TextTokenizer(dp.MODEL / "qwen.tiktoken")
     git = subprocess.check_output(["git", "-C", dp.REPO, "rev-parse", "HEAD"], text=True).strip()
     status.update(git_commit=git)
-    a = stage_a(tok, prompts, status)
-    b = stage_b(tok, prompts, a, status)
+    if resume and A_FILE.exists():
+        a = json.loads(A_FILE.read_text())
+        assert a.get("best_inference_epoch") in EPOCHS and all(
+            len(a.get("epochs", {}).get(ep, [])) == len(prompts) for ep in EPOCHS
+        )
+        status.data["warnings"] = list(a.get("warnings", []))
+        status.symbolic += 3 * sum(p["target_s"] for p in prompts)
+        status.done(resumed_stage_a=True, best_inference_epoch=a["best_inference_epoch"])
+    else:
+        a = stage_a(tok, prompts, status)
+    if resume and B_FILE.exists():
+        status.symbolic += 2 * sum(p["target_s"] for p in prompts)
+    b = stage_b(tok, prompts, a, status, resume=resume)
     c = stage_c(prompts, b, status)
     status.begin("D", "aggregate", 0)
     results = dict(status="ok", started_utc=status.data["started_utc"], completed_utc=utc(),
@@ -409,12 +440,14 @@ def run(status):
 
 
 if __name__ == "__main__":
+    import sys
     os.umask(0o077)
-    if (OUT / "eval_status.json").exists():
+    resume = "--resume" in sys.argv[1:]
+    if not resume and (OUT / "eval_status.json").exists():
         raise FileExistsError("An evaluation already owns results_v1")
     progress = Progress()
     try:
-        run(progress)
+        run(progress, resume=resume)
     except BaseException as error:
         traceback.print_exc()
         progress.update(state="failed", status="failed", error=repr(error))
