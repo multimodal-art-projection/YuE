@@ -125,7 +125,7 @@ def evaluate(pipe, jobs):
         progress.update(len(screened), operation="semantic_T4", batch_size=n)
         result = guarded_rows(model, rows, prefixes[:n], "t4", limit, progress, sampling)
         for row, screen in zip(rows, result, strict=True):
-            screened.append(dict(**metadata(row), **screen))
+            screened.append({**metadata(row), **screen})
         save(OUT/"t4.json", screened)
         cursor += n
         progress.update(len(screened))

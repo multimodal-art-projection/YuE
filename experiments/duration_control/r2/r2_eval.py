@@ -94,10 +94,10 @@ def plans(model, prompts, arm, label, progress):
                     row[k] = updated[k]
             intervention = (polished or row.get("outro_source") == "injected"
                             or row["end_reason"] == "aligned_abc_end")
-            rows.append(dict(**fields(p), **row, arm=arm, bpm_polished=polished,
-                             intervention=intervention))
+            rows.append({**fields(p), **row, "arm": arm, "bpm_polished": polished,
+                             "intervention": intervention})
         save(path, rows)
-        progress.update(progress.n+len(generated), operation=label, completed=len(rows),
+        progress.update(progress.n+len(generated), operation=label, arm_completed=len(rows),
                         abc_valid=sum(r["abc_valid"] for r in rows))
     return rows
 

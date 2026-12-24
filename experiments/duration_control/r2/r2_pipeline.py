@@ -23,7 +23,7 @@ def command(*args):
     return subprocess.check_output(args, text=True, timeout=10).strip()
 
 
-def preflight(commit):
+def preflight(commit, eval_only=False):
     assert ROOT == Path("/workspace/yue2-exp")
     assert socket.gethostname() == "b698b8d5faa7" and os.getuid() == 0
     assert os.environ["CUDA_VISIBLE_DEVICES"] == "0"
@@ -32,7 +32,13 @@ def preflight(commit):
     assert command("git", "-C", str(REPO), "branch", "--show-current") == BRANCH
     assert not command("git", "-C", str(REPO), "status", "--porcelain", "--",
                        "experiments/duration_control/r2")
-    assert not any((OUT/p).exists() for p in ("status.json", "data", "checkpoints", "progress.json"))
+    if eval_only:
+        assert read(OUT/"data_summary.json")["accepted"] == 640
+        assert len(read(OUT/"training.json")["validation"]) == 4
+        assert all((OUT/"checkpoints"/f"epoch{i}"/"adapter_model.safetensors").stat().st_size
+                   for i in range(1, 4))
+    else:
+        assert not any((OUT/p).exists() for p in ("status.json", "data", "checkpoints", "progress.json"))
     sessions = set(command("tmux", "list-sessions", "-F", "#{session_name}").splitlines())
     assert "yue2_r2_watch" in sessions and not sessions.intersection({"yue2_r2_prep", "yue2_r2_assembly"})
     text, parity, smoke = (read(CHECKS / (name+".json")) for name in ("text", "parity", "smoke"))
@@ -46,10 +52,18 @@ def preflight(commit):
     return barrier()
 
 
-def supervise(commit):
+def supervise(commit, eval_only=False):
     start = time.monotonic()
+    prior_stages = {}
+    if eval_only and (OUT/"status.attempt1_failed.json").exists():
+        try:
+            old = read(OUT/"status.attempt1_failed.json").get("stages", {})
+            prior_stages = {k: v for k, v in old.items() if k in ("pool1", "pool2", "train")}
+        except Exception:
+            prior_stages = {}
     state = dict(status="running", state="running", instance_id=67701528, pid=os.getpid(),
-                 git_commit=commit, branch=BRANCH, started_utc=utc(), stages={}, step=0)
+                 git_commit=commit, branch=BRANCH, started_utc=utc(), stages=prior_stages,
+                 step=0, resumed_eval_only=eval_only)
     current = {}
     last_change = start
     stage_began = start
@@ -87,9 +101,10 @@ def supervise(commit):
         save(OUT/"status.json", payload)
 
     try:
-        state.update(stage="preflight", release=preflight(commit))
+        state.update(stage="preflight", release=preflight(commit, eval_only=eval_only))
         publish()
-        for label, script, *args in STAGES:
+        stages = (("eval", "r2_eval.py"),) if eval_only else STAGES
+        for label, script, *args in stages:
             stage_began = time.monotonic()
             current = {"stage": label, "operation": "startup"}
             state.update(stage=label, step=0)
@@ -141,8 +156,9 @@ def supervise(commit):
 
 if __name__ == "__main__":
     os.umask(0o077)
+    eval_only = "--eval-only" in sys.argv[2:]
     with (OUT/".controller.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if (OUT/"status.json").exists():
+        if not eval_only and (OUT/"status.json").exists():
             raise FileExistsError("refusing to overwrite existing run")
-        supervise(sys.argv[1])
+        supervise(sys.argv[1], eval_only=eval_only)
