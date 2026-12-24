@@ -40,3 +40,32 @@ are published only after checking all 392 tensor names, shapes and file size.
 The intern-side `follow_plan.py` mirrors progress and TensorBoard, emits
 events in `phase2b_train_event.json`, and refreshes the matching pending
 receipt on terminal status.
+
+## Phase 2B evaluation, 2026-12-24 UTC
+
+The fixed suite uses the singer-disjoint QQ test split and original rich-tag
+prompts. To reproduce the QQ IDs, use one Python Random(831001) in ascending
+bucket order. Shuffle the rows in test file order for which source audio,
+exact ABC seconds and the dataset target all fall inside the bucket. Take
+the first English row and first Mandarin row. The 30–60s bucket has only two
+English rows, so take both. Recover lyrics after the native Lyrics marker
+and remove just the final prompt newline. The target is the bucket midpoint.
+One QQ and one rich prompt per bucket are marked for rendering.
+
+Use check_duration_eval.py with --part text and --part cuda before launch.
+launch_eval.sh takes the verified Git revision. It expects the passing test
+logs under /tmp/yue2-eval-67701528. The GPU watchdog samples every 5s.
+On intern, run follow_eval.py as a detached service. It publishes live state
+and events every 20s or on transitions, and finalizes the archive once.
+Preserve partial outputs on failure. The evaluator refuses to overwrite a run.
+
+Stage A selects by valid-score MAE among epochs at or above 90% validity,
+using only the highest-validity group if none qualify. Stage B applies the
+same rule to T1–T3 with the 5s hit rate as tie breaker. All rates except
+validity use the valid or rendered subset and include denominators. A rest
+bar has no sounding note in either voice, including ties across barlines.
+Separate voice ratios expose vocal-only and instrumental-only gaps. T2 uses
+the native sampled-token budget plus context for injected tokens. Both
+audio arms receive the same vanilla style with the target in seconds. The
+unadapted pipeline renders the stripped score at 48 kHz stereo. Semantic
+duration uses 25 frames/s. Audio duration uses the actual decoded frames.
